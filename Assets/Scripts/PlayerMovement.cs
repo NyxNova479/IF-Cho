@@ -58,6 +58,11 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
     public bool IsThrusting { get; private set; }
 
     /// <summary>
+    /// Velocity added by the wind area the player is in.
+    /// </summary>
+    public Vector3 Wind { get; set; }
+
+    /// <summary>
     /// Camera transform, resolved lazily because the camera may not exist yet during Awake.
     /// </summary>
     private Transform CameraTransform
@@ -237,7 +242,7 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
     /// </summary>
     private void MovePlayer()
     {
-        Vector3 motion = _Velocity + Vector3.up * VerticalVelocity;
+        Vector3 motion = _Velocity + Wind + Vector3.up * VerticalVelocity;
         CollisionFlags hits = _CharacterController.Move(motion * Time.deltaTime);
 
         // Without this the player would stay glued under furniture until gravity catches up.
@@ -276,6 +281,7 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
         _CharacterController.enabled = true;
 
         _Velocity = Vector3.zero;
+        Wind = Vector3.zero;
         VerticalVelocity = 0f;
         _CoyoteTimer = 0f;
         _JumpBufferTimer = 0f;
