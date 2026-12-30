@@ -2,6 +2,9 @@ using UnityEngine;
 
 
 
+    /// <summary>
+    /// Describes the temperature supplied by a zone.
+    /// </summary>
     public enum TemperatureZoneType
     {
 
@@ -12,11 +15,14 @@ using UnityEngine;
     }
 
 
+    /// <summary>
+    /// Describes the current temperature state of an affected object.
+    /// </summary>
     public enum TemperatureState
     {
-        Cold,
+        Hard,
         Neutral,
-        Hot
+        Soft
 
     }
 
