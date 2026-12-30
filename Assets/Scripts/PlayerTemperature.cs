@@ -36,6 +36,9 @@ public class PlayerTemperature : MonoBehaviour, ITemperatureAffected
     public TemperatureState CurrentState => _CurrentState;
     public bool IsOverheated => _CurrentTemperature >= MaxTemperature;
 
+    /// <summary>0 when safe, 1 when the player burns.</summary>
+    public float BurnProgress => Mathf.Clamp01(_BurnTimer / _BurnDelay);
+
     /// <summary>Raised when the player becomes cold, neutral or hot.</summary>
     public event Action<TemperatureState> OnStateChanged;
 

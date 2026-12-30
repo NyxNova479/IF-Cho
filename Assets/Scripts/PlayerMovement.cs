@@ -111,6 +111,13 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
 
     private void Update()
     {
+        // Ignores the inputs while a menu is open.
+        if (Time.timeScale == 0f)
+        {
+            _ThrustRequested = false;
+            return;
+        }
+
         UpdateTimers();
         HandleJumpInput();
         UpdateThrust();
