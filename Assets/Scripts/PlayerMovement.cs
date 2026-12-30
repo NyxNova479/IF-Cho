@@ -31,8 +31,10 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
     private float _JumpBufferTime = 0.12f;
 
     [Header("Jetpack")]
-    [SerializeField, Tooltip("Upward acceleration while thrusting. Must be higher than gravity (25).")]
-    private float _ThrustAcceleration = 60f;
+    [SerializeField, Tooltip("Time the thrust takes to build up. Higher is softer.")]
+    private float _ThrustSmoothTime = 0.25f;
+    [SerializeField, Tooltip("Gravity multiplier while falling after a thrust, until landing. Lower is softer.")]
+    private float _ThrustFallMultiplier = 0.6f;
     [SerializeField, Tooltip("Maximum upward speed the jetpack can reach.")]
     private float _MaxThrustSpeed = 5.5f;
     [SerializeField, Tooltip("Heat added per second while thrusting.")]
@@ -52,6 +54,8 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
     private float _JumpBufferTimer;
     private bool _IsJumping;
     private bool _ThrustRequested;
+    private float _ThrustVelocity;
+    private bool _HasThrusted;
 
     public float VerticalVelocity { get; set; }
     public bool IsGrounded => _CharacterController.isGrounded;
@@ -125,6 +129,7 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
         {
             _CoyoteTimer = _CoyoteTime;
             _IsJumping = false;
+            _HasThrusted = false;
         }
         else
         {
@@ -174,19 +179,22 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
     }
 
     /// <summary>
-    /// Applies gravity, then the jetpack thrust.
+    /// Eases towards the thrust speed while the jetpack runs, applies gravity otherwise.
     /// </summary>
     private void UpdateVerticalVelocity()
     {
-        // The stronger fall gravity is ignored while thrusting, otherwise it would nearly cancel the jetpack.
-        bool isFalling = VerticalVelocity < 0f && !IsThrusting;
-        PhMotor.ApplyGravity(this, Time.deltaTime, isFalling ? _FallGravityMultiplier : 1f);
-
-        // The speed limit only applies to the thrust, so it never slows down a jump.
-        if (IsThrusting && VerticalVelocity < _MaxThrustSpeed)
+        if (IsThrusting)
         {
-            VerticalVelocity = Mathf.Min(VerticalVelocity + _ThrustAcceleration * Time.deltaTime, _MaxThrustSpeed);
+            _HasThrusted = true;
+            VerticalVelocity = Mathf.SmoothDamp(VerticalVelocity, _MaxThrustSpeed, ref _ThrustVelocity, _ThrustSmoothTime);
+            return;
         }
+
+        _ThrustVelocity = 0f;
+
+        // Falls slower between two thrusts, so that the next one doesn't have to catch a fast fall.
+        float fallMultiplier = _HasThrusted ? _ThrustFallMultiplier : _FallGravityMultiplier;
+        PhMotor.ApplyGravity(this, Time.deltaTime, VerticalVelocity < 0f ? fallMultiplier : 1f);
     }
 
     /// <summary>
@@ -287,6 +295,7 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
         _JumpBufferTimer = 0f;
         _IsJumping = false;
         _ThrustRequested = false;
+        _HasThrusted = false;
         IsThrusting = false;
     }
 }
