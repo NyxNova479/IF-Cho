@@ -5,7 +5,8 @@ public class TemperatureZone : MonoBehaviour
 {
 
     [SerializeField] private TemperatureZoneType _ZoneType;
-    [SerializeField] private float _Rate = 15f;
+    [SerializeField, Tooltip("Heat removed (Cold) or added (Hot) per second. Unused by Ambient zones.")]
+    private float _Rate = 40f;
     [SerializeField] private int _Priority = 1;
 
     public TemperatureZoneType ZoneType => _ZoneType;
