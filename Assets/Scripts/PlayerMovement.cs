@@ -1,51 +1,28 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 /// <summary>
-/// Handles the player's movement, jumping, wall jumping and audio feedback.
+/// Handles the player's movement, jump and AC jetpack.
+/// Tap Jump on the ground to jump, press and hold it again in the air to thrust.
 /// </summary>
+[RequireComponent(typeof(CharacterController))]
+[RequireComponent(typeof(PlayerTemperature))]
 public class PlayerMovement : MonoBehaviour, IGravityAffected
 {
-    /// <summary>
-    /// Represents the current state of the jump input.
-    /// </summary>
-    private enum JumpInputState
-    {
-        Idle,
-        PendingTap,
-        Charging
-    }
-
-    [Header("Input")]
-    [SerializeField, Tooltip("Input actions used to control the player.")]
-    private InputSystem_Actions _Control;
-
-
-     private CharacterController _CharactereController;
-
-
-
-
-    private Vector3 _Velocity;
-    private Vector3 _Dir;
-
-
     [Header("Movement")]
-
     [SerializeField, Tooltip("Maximum horizontal movement speed.")]
-    private float _Speed;
+    private float _Speed = 5f;
     [SerializeField, Tooltip("Deceleration applied when there is no movement input.")]
-    private float _Friction;
+    private float _Friction = 40f;
     [SerializeField, Tooltip("Acceleration applied while movement input is held.")]
-    private float _Acceleration;
+    private float _Acceleration = 30f;
+    [SerializeField, Tooltip("How fast the player turns towards its movement direction, in degrees per second.")]
+    private float _TurnSpeed = 720f;
+    [SerializeField, Tooltip("Camera the movement is relative to. Uses the main camera when empty.")]
+    private Transform _Camera;
 
     [Header("Jump")]
     [SerializeField, Tooltip("Height reached by a regular jump.")]
     private float _JumpHeight = 2.5f;
-    [SerializeField, Tooltip("Height reached by an air jump.")]
-    private float _DoubleJumpHeight = 2f;
-    [SerializeField, Tooltip("Maximum number of air jumps available after leaving the ground.")]
-    private int _MaxAirJumps = 1;
     [SerializeField, Tooltip("Gravity multiplier applied while falling.")]
     private float _FallGravityMultiplier = 2.2f;
     [SerializeField, Tooltip("Multiplier applied to upward velocity when the jump button is released early.")]
@@ -54,444 +31,186 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
     private float _CoyoteTime = 0.12f;
     [SerializeField, Tooltip("Time during which a jump input is buffered before landing.")]
     private float _JumpBufferTime = 0.12f;
-    private int _AirJumpsRemaining;
-    private float _CoyoteTimer;
-    private float _JumpBufferTimer;
 
-    [Header("Wall Jump")]
-    [SerializeField, Tooltip("Height reached by a wall jump.")]
-    private float _WallJumpHeight = 2.5f;
-    [SerializeField, Tooltip("Force applied away from the wall during a wall jump.")]
-    private float _WallJumpPushForce = 8f;
-    [SerializeField, Tooltip("Time window during which a wall jump remains available after contact.")]
-    private float _WallCoyoteTime = 0.15f;
-    [SerializeField, Tooltip("Duration during which horizontal movement is locked after a wall jump.")]
-    private float _WallJumpLockTime = 0.15f;
-    [SerializeField, Tooltip("Maximum downward speed while sliding along a wall.")]
-    private float _WallSlideMaxSpeed = 3f;
-    [SerializeField, Tooltip("Duration for which the player sticks to a wall before sliding.")]
-    private float _WallStickTime = 0.2f;
-    [SerializeField, Tooltip("Layers that can be used for wall jumping.")]
-    private LayerMask _WallLayer = ~0;
-    private Vector3 _WallNormal;
-    private float _WallCoyoteTimer;
-    private float _WallJumpLockTimer;
-    private float _WallStickTimer;
-    private bool _HasUsedWallStick;
-
-    [Header("Charged Jump")]
-    [SerializeField, Tooltip("Maximum height reached by a fully charged jump.")]
-    private float _ChargedJumpMaxHeight = 5f;
-    [SerializeField, Tooltip("Minimum hold duration required to start charging a jump.")]
-    private float _HoldThreshold = 0.12f;
-    [SerializeField, Tooltip("Time required to fully charge a jump.")]
-    private float _ChargeDuration = 0.8f;
-    [SerializeField, Tooltip("Movement speed multiplier while charging a jump.")]
-    private float _ChargeMoveMultiplier = 0.4f;
-    private JumpInputState _JumpState = JumpInputState.Idle;
-    private float _HoldTimer;
-    private float _ChargeTimer;
-
-
-    [Header("Catapult Jump")]
-    [SerializeField, Tooltip("Distance ahead where the anchors are planted.")]
-    private float _AnchorDistance = 2.5f;
-    [SerializeField, Tooltip("Maximum lateral distance the player can strafe from the anchor line.")]
-    private float _AnchorMaxStrafe = 1.5f;
-    [SerializeField, Tooltip("Horizontal speed of the catapult launch.")]
-    private float _CatapultHorizontalForce = 15f;
-    [SerializeField, Tooltip("Height reached by the catapult launch.")]
-    private float _CatapultVerticalHeight = 3f;
-    [SerializeField, Tooltip("Movement speed while strafing in catapult mode.")]
-    private float _CatapultStrafeSpeed = 4f;
-    [SerializeField, Tooltip("Duration during which horizontal input is locked after a catapult launch.")]
-    private float _CatapultLockTime = 0.25f;
-
-    private bool _CrouchHeld;
-    private bool _IsCatapulting;
-    private Vector3 _AnchorPoint;
-    private Vector3 _CatapultOrigin;
-    private Vector3 _CatapultForward;
-    private Vector3 _CatapultRight;
-    private float _CatapultLockTimer;
+    [Header("Jetpack")]
+    [SerializeField, Tooltip("Upward acceleration while thrusting. Must be higher than gravity (25).")]
+    private float _ThrustAcceleration = 60f;
+    [SerializeField, Tooltip("Maximum upward speed the jetpack can reach.")]
+    private float _MaxThrustSpeed = 5.5f;
+    [SerializeField, Tooltip("Heat added per second while thrusting.")]
+    private float _ThrustHeatRate = 60f;
 
     [Header("Audio")]
     [SerializeField] private AudioSource _AudioSource;
     [SerializeField] private AudioClip _JumpClip;
-    [SerializeField] private AudioClip _ChargeClip;
-    [SerializeField] private AudioClip _CatapultAnchorClip;
-    [SerializeField] private AudioClip _CatapultLaunchClip;
 
+    private InputSystem_Actions _Control;
+    private CharacterController _CharacterController;
+    private PlayerTemperature _Temperature;
+
+    private Vector3 _Velocity;
+    private float _CoyoteTimer;
+    private float _JumpBufferTimer;
+    private bool _IsJumping;
+    private bool _ThrustRequested;
 
     public float VerticalVelocity { get; set; }
-    public bool IsGrounded => _CharactereController.isGrounded;
+    public bool IsGrounded => _CharacterController.isGrounded;
+    public bool IsThrusting { get; private set; }
 
-    /// <summary>
-    /// Initializes input, movement components and fallback audio resources.
-    /// </summary>
     private void Awake()
     {
         _Control = new InputSystem_Actions();
-        _CharactereController = GetComponent<CharacterController>();
+        _CharacterController = GetComponent<CharacterController>();
+        _Temperature = GetComponent<PlayerTemperature>();
 
-        if (_AudioSource == null) _AudioSource = AudioPlaceholder.GetOrAddAudioSource(gameObject);
-        if (_ChargeClip == null) _ChargeClip = AudioPlaceholder.CreateBeep(180f, 320f, 0.08f);
-        if (_CatapultAnchorClip == null) _CatapultAnchorClip = AudioPlaceholder.CreateBeep(140f, 200f, 0.15f);
-        if (_CatapultLaunchClip == null) _CatapultLaunchClip = AudioPlaceholder.CreateBeep(300f, 900f, 0.18f);
+        if (_AudioSource == null) _AudioSource = GetComponent<AudioSource>();
+        if (_Camera == null && Camera.main != null) _Camera = Camera.main.transform;
     }
 
-    /// <summary>
-    /// Enables the player input actions and subscribes to their events.
-    /// </summary>
     private void OnEnable()
     {
-        _Control.Player.Move.performed += ctx => Test(ctx);
-        _Control.Player.Move.canceled += ctx => Test(ctx);
-        _Control.Player.Move.Enable();
-
-        _Control.Player.Jump.started += OnJumpStarted;
-        _Control.Player.Jump.canceled += OnJumpCanceled;
-        _Control.Player.Jump.Enable();
-
-        _Control.Player.Crouch.started += OnCrouchStarted;
-        _Control.Player.Crouch.canceled += OnCrouchCanceled;
-        _Control.Player.Crouch.Enable();
+        _Control.Player.Enable();
     }
 
-
-    /// <summary>
-    /// Unsubscribes from and disables the player input actions.
-    /// </summary>
     private void OnDisable()
     {
-        _Control.Player.Move.performed -= ctx => Test(ctx);
-        _Control.Player.Move.canceled -= ctx => Test(ctx);
-        _Control.Player.Move.Disable();
-
-        _Control.Player.Jump.started -= OnJumpStarted;
-        _Control.Player.Jump.canceled -= OnJumpCanceled;
-        _Control.Player.Jump.Disable();
-
-        _Control.Player.Crouch.started -= OnCrouchStarted;
-        _Control.Player.Crouch.canceled -= OnCrouchCanceled;
-        _Control.Player.Crouch.Disable();
+        _Control.Player.Disable();
+        IsThrusting = false;
+        _ThrustRequested = false;
     }
 
-    /// <summary>
-    /// Starts a jump request or begins buffering it when the player is airborne.
-    /// If Crouch is held while grounded, enters catapult mode instead.
-    /// </summary>
-    private void OnJumpStarted(InputAction.CallbackContext ctx)
+    private void OnDestroy()
     {
-        if (_CrouchHeld && IsGrounded)
-        {
-            EnterCatapult();
-            return;
-        }
-
-        if (IsGrounded || _CoyoteTimer > 0f)
-        {
-            _JumpState = JumpInputState.PendingTap;
-            _HoldTimer = 0f;
-            _ChargeTimer = 0f;
-            return;
-        }
-
-        _JumpBufferTimer = _JumpBufferTime;
+        _Control.Dispose();
     }
 
-    /// <summary>
-    /// Releases the jump input and determines whether to perform or cut a jump.
-    /// If catapulting, cancels the catapult without launching.
-    /// </summary>
-    private void OnJumpCanceled(InputAction.CallbackContext ctx)
-    {
-        if (_IsCatapulting)
-        {
-            ExitCatapult();
-            return;
-        }
-
-        if (_JumpState == JumpInputState.PendingTap)
-        {
-            _JumpState = JumpInputState.Idle;
-            if (IsGrounded || _CoyoteTimer > 0f)
-            {
-                LaunchJump(_JumpHeight);
-            }
-            return;
-        }
-
-        if (_JumpState == JumpInputState.Charging)
-        {
-            float chargeRatio = _ChargeDuration > 0f ? Mathf.Clamp01(_ChargeTimer / _ChargeDuration) : 0f;
-            float targetHeight = Mathf.Lerp(_JumpHeight, _ChargedJumpMaxHeight, chargeRatio);
-
-            _JumpState = JumpInputState.Idle;
-            _ChargeTimer = 0f;
-
-            if (IsGrounded || _CoyoteTimer > 0f)
-            {
-                LaunchJump(targetHeight);
-            }
-            return;
-        }
-
-        if (VerticalVelocity > 0f)
-        {
-            VerticalVelocity *= _JumpCutMultiplier;
-        }
-    }
-
-    /// <summary>
-    /// Records that Crouch is held.
-    /// </summary>
-    private void OnCrouchStarted(InputAction.CallbackContext ctx)
-    {
-        _CrouchHeld = true;
-    }
-
-    /// <summary>
-    /// Releases Crouch. If catapulting, launches the player.
-    /// </summary>
-    private void OnCrouchCanceled(InputAction.CallbackContext ctx)
-    {
-        _CrouchHeld = false;
-
-        if (_IsCatapulting)
-        {
-            LaunchCatapult();
-        }
-    }
-
-
-    #region Update/FixedUpdate
-    /// <summary>
-    /// Updates jump states, gravity and player movement every frame.
-    /// </summary>
     private void Update()
     {
-        UpdateJumpTimers();
-        UpdateJumpCharge();
-        HandleJump();
-
-        float gravityMultiplier = VerticalVelocity < 0f ? _FallGravityMultiplier : 1f;
-        PhMotor.ApplyGravity(this, Time.deltaTime, gravityMultiplier);
-
-        if (_WallCoyoteTimer > 0f && VerticalVelocity <= 0f)
-        {
-            // Apply the wall-stick delay only once for each wall contact.
-            if (!_HasUsedWallStick)
-            {
-                _WallStickTimer = _WallStickTime;
-                _HasUsedWallStick = true;
-            }
-
-            if (_WallStickTimer > 0f)
-            {
-                VerticalVelocity = 0f;
-            }
-            else if (VerticalVelocity < -_WallSlideMaxSpeed)
-            {
-                VerticalVelocity = -_WallSlideMaxSpeed;
-            }
-        }
-
+        UpdateTimers();
+        HandleJumpInput();
+        UpdateThrust();
+        UpdateVerticalVelocity();
+        UpdateHorizontalVelocity();
         MovePlayer();
     }
 
     /// <summary>
-    /// Calculates horizontal velocity in the fixed update loop.
+    /// Updates the timers used for coyote time and jump buffering.
     /// </summary>
-    private void FixedUpdate()
-    {
-        CalculateVelocity();
-    } 
-    #endregion
-
-    /// <summary>
-    /// Updates the movement direction from the input action value.
-    /// </summary>
-    private void Test(InputAction.CallbackContext ctx)
-    {
-        Vector2 dir = ctx.ReadValue<Vector2>();
-        _Dir.x = dir.x;
-        _Dir.z = dir.y;
-    }
-
-    /// <summary>
-    /// Smoothly moves the current velocity towards the requested velocity.
-    /// In catapult mode, only lateral movement relative to the anchor direction is allowed.
-    /// </summary>
-    private void CalculateVelocity()
-    {
-        if (_WallJumpLockTimer > 0f) return;
-        if (_CatapultLockTimer > 0f) return;
-
-        if (_IsCatapulting)
-        {
-            float lateral = Vector3.Dot(_Dir, _CatapultRight);
-            Vector3 targetVelocity = _CatapultRight * lateral * _CatapultStrafeSpeed;
-            _Velocity = Vector3.MoveTowards(_Velocity, targetVelocity, _Acceleration * Time.deltaTime);
-            return;
-        }
-
-        Vector3 baseTargetVelocity = _Dir * _Speed;
-        if (_JumpState == JumpInputState.Charging && IsGrounded)
-        {
-            baseTargetVelocity *= _ChargeMoveMultiplier;
-        }
-
-        
-        float rate = (_Dir.magnitude > 0.01f) ? _Acceleration : _Friction;
-
-        
-        _Velocity = Vector3.MoveTowards(_Velocity, baseTargetVelocity, rate * Time.deltaTime);
-
-        
-    }
-
-    /// <summary>
-    /// Applies horizontal and vertical movement through the CharacterController.
-    /// In catapult mode, clamps the player within the allowed lateral range.
-    /// </summary>
-    private void MovePlayer()
-    {
-        Vector3 motion = _Velocity + Vector3.up * VerticalVelocity;
-        _CharactereController.Move(motion * Time.deltaTime);
-
-        if (_IsCatapulting)
-        {
-            ClampCatapultPosition();
-        }
-    }
-
-    /// <summary>
-    /// Clamps the player position so they cannot move beyond the lateral strafe limit.
-    /// </summary>
-    private void ClampCatapultPosition()
-    {
-        Vector3 offset = transform.position - _CatapultOrigin;
-        float lateral = Vector3.Dot(offset, _CatapultRight);
-        float forward = Vector3.Dot(offset, _CatapultForward);
-
-        lateral = Mathf.Clamp(lateral, -_AnchorMaxStrafe, _AnchorMaxStrafe);
-        forward = Mathf.Clamp(forward, -0.1f, 0.1f);
-
-        Vector3 clampedPos = _CatapultOrigin
-            + _CatapultRight * lateral
-            + _CatapultForward * forward;
-        clampedPos.y = transform.position.y;
-
-        transform.position = clampedPos;
-    }
-
-    /// <summary>
-    /// Updates the timers used for coyote time, jump buffering and wall jumps.
-    /// </summary>
-    private void UpdateJumpTimers()
+    private void UpdateTimers()
     {
         if (IsGrounded)
         {
             _CoyoteTimer = _CoyoteTime;
-            _AirJumpsRemaining = _MaxAirJumps;
-            _WallCoyoteTimer = 0f;
-            _WallStickTimer = 0f;
-            _HasUsedWallStick = false;
+            _IsJumping = false;
         }
         else
         {
             _CoyoteTimer -= Time.deltaTime;
-            _WallCoyoteTimer -= Time.deltaTime;
-            _WallStickTimer -= Time.deltaTime;
         }
 
         _JumpBufferTimer -= Time.deltaTime;
-        _WallJumpLockTimer -= Time.deltaTime;
-        _CatapultLockTimer -= Time.deltaTime;
     }
 
     /// <summary>
-    /// Updates the current charged-jump state while the input is held.
+    /// Jumps when possible. A press made in the air requests the jetpack instead.
     /// </summary>
-    private void UpdateJumpCharge()
+    private void HandleJumpInput()
     {
-        if (_JumpState == JumpInputState.Idle) return;
-
-        if (!IsGrounded && _CoyoteTimer <= 0f)
+        if (_Control.Player.Jump.WasPressedThisFrame())
         {
-            _JumpState = JumpInputState.Idle;
-            _ChargeTimer = 0f;
-            return;
+            _JumpBufferTimer = _JumpBufferTime;
+            _ThrustRequested = _CoyoteTimer <= 0f;
         }
 
-        if (_JumpState == JumpInputState.PendingTap)
+        if (_JumpBufferTimer > 0f && _CoyoteTimer > 0f)
         {
-            _HoldTimer += Time.deltaTime;
-            if (_HoldTimer >= _HoldThreshold)
-            {
-                _JumpState = JumpInputState.Charging;
-                AudioPlaceholder.PlayOneShotWithPitch(_AudioSource, _ChargeClip);
-            }
-        }
-        else if (_JumpState == JumpInputState.Charging)
-        {
-            _ChargeTimer = Mathf.Min(_ChargeTimer + Time.deltaTime, _ChargeDuration);
-        }
-    }
-
-    /// <summary>
-    /// Consumes a buffered jump request when a valid jump is available.
-    /// </summary>
-    private void HandleJump()
-    {
-        if (_JumpBufferTimer <= 0f) return;
-
-        if (_CoyoteTimer > 0f)
-        {
+            _ThrustRequested = false;
+            _IsJumping = true;
             LaunchJump(_JumpHeight);
         }
-        else if (_WallCoyoteTimer > 0f)
+
+        if (_Control.Player.Jump.WasReleasedThisFrame())
         {
-            LaunchWallJump();
-        }
-        else if (_AirJumpsRemaining > 0)
-        {
-            _AirJumpsRemaining--;
-            LaunchJump(_DoubleJumpHeight);
+            _ThrustRequested = false;
+
+            if (_IsJumping && VerticalVelocity > 0f) VerticalVelocity *= _JumpCutMultiplier;
+            _IsJumping = false;
         }
     }
 
     /// <summary>
-    /// Applies the vertical and horizontal impulses of a wall jump.
+    /// Runs the jetpack while Jump is held in the air and the AC is not overheated.
     /// </summary>
-    private void LaunchWallJump()
+    private void UpdateThrust()
     {
-        LaunchJump(_WallJumpHeight);
-        _Velocity = _WallNormal * _WallJumpPushForce;
-        _WallCoyoteTimer = 0f;
-        _WallStickTimer = 0f;
-        _HasUsedWallStick = false;
-        _WallJumpLockTimer = _WallJumpLockTime;
+        IsThrusting = _ThrustRequested && !IsGrounded && !_Temperature.IsOverheated;
+        if (!IsThrusting) return;
+
+        _IsJumping = false;
+        _Temperature.AddHeat(_ThrustHeatRate * Time.deltaTime);
     }
 
     /// <summary>
-    /// Records valid wall contacts for wall sliding and wall jumping.
+    /// Applies gravity, then the jetpack thrust.
     /// </summary>
-    private void OnControllerColliderHit(ControllerColliderHit hit)
+    private void UpdateVerticalVelocity()
     {
-        if (IsGrounded) return;
-        if (Mathf.Abs(hit.normal.y) >= 0.2f) return;
-        if ((_WallLayer.value & (1 << hit.gameObject.layer)) == 0) return;
+        // The stronger fall gravity is ignored while thrusting, otherwise it would nearly cancel the jetpack.
+        bool isFalling = VerticalVelocity < 0f && !IsThrusting;
+        PhMotor.ApplyGravity(this, Time.deltaTime, isFalling ? _FallGravityMultiplier : 1f);
 
-        Vector3 nextNormal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
-        if (_WallCoyoteTimer <= 0f || Vector3.Dot(_WallNormal, nextNormal) < 0.9f)
+        // The speed limit only applies to the thrust, so it never slows down a jump.
+        if (IsThrusting && VerticalVelocity < _MaxThrustSpeed)
         {
-            _HasUsedWallStick = false;
+            VerticalVelocity = Mathf.Min(VerticalVelocity + _ThrustAcceleration * Time.deltaTime, _MaxThrustSpeed);
         }
+    }
 
-        _WallNormal = nextNormal;
-        _WallCoyoteTimer = _WallCoyoteTime;
+    /// <summary>
+    /// Smoothly moves the horizontal velocity towards the requested one and turns the player that way.
+    /// </summary>
+    private void UpdateHorizontalVelocity()
+    {
+        Vector3 direction = GetMoveDirection();
+        bool hasInput = direction.sqrMagnitude > 0.0001f;
+
+        float rate = hasInput ? _Acceleration : _Friction;
+        _Velocity = Vector3.MoveTowards(_Velocity, direction * _Speed, rate * Time.deltaTime);
+
+        if (hasInput)
+        {
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation,
+                Quaternion.LookRotation(direction),
+                _TurnSpeed * Time.deltaTime);
+        }
+    }
+
+    /// <summary>
+    /// Converts the movement input into a world direction relative to the camera.
+    /// </summary>
+    private Vector3 GetMoveDirection()
+    {
+        Vector2 input = _Control.Player.Move.ReadValue<Vector2>();
+        Vector3 direction = new Vector3(input.x, 0f, input.y);
+
+        if (_Camera != null) direction = Quaternion.Euler(0f, _Camera.eulerAngles.y, 0f) * direction;
+
+        return Vector3.ClampMagnitude(direction, 1f);
+    }
+
+    /// <summary>
+    /// Applies horizontal and vertical movement through the CharacterController.
+    /// </summary>
+    private void MovePlayer()
+    {
+        Vector3 motion = _Velocity + Vector3.up * VerticalVelocity;
+        CollisionFlags hits = _CharacterController.Move(motion * Time.deltaTime);
+
+        // Without this the player would stay glued under furniture until gravity catches up.
+        if ((hits & CollisionFlags.Above) != 0 && VerticalVelocity > 0f) VerticalVelocity = 0f;
     }
 
     /// <summary>
@@ -503,95 +222,34 @@ public class PlayerMovement : MonoBehaviour, IGravityAffected
         _JumpBufferTimer = 0f;
         _CoyoteTimer = 0f;
 
-        AudioPlaceholder.PlayOneShotWithPitch(_AudioSource, _JumpClip);
+        if (_AudioSource != null && _JumpClip != null) _AudioSource.PlayOneShot(_JumpClip);
     }
 
     /// <summary>
-    /// Launches the player vertically and restores the available air jump.
+    /// Launches the player vertically, for example from a bouncy object.
     /// </summary>
     public void Bounce(float bounceHeight)
     {
+        _IsJumping = false;
         LaunchJump(bounceHeight);
-        _AirJumpsRemaining = _MaxAirJumps;
     }
 
-    #region Catapult
-
     /// <summary>
-    /// Plants anchors ahead of the player and enters catapult mode.
+    /// Moves the player instantly and cancels its momentum. Use this instead of setting
+    /// transform.position, which the CharacterController can overwrite.
     /// </summary>
-    private void EnterCatapult()
+    public void Teleport(Vector3 position)
     {
-        _IsCatapulting = true;
+        _CharacterController.enabled = false;
+        transform.position = position;
+        _CharacterController.enabled = true;
+
         _Velocity = Vector3.zero;
-
-        _CatapultForward = new Vector3(transform.forward.x, 0f, transform.forward.z).normalized;
-        if (_CatapultForward.sqrMagnitude < 0.01f)
-        {
-            _CatapultForward = Vector3.forward;
-        }
-        _CatapultRight = Vector3.Cross(Vector3.up, _CatapultForward).normalized;
-
-        _CatapultOrigin = transform.position;
-        _AnchorPoint = _CatapultOrigin + _CatapultForward * _AnchorDistance;
-
-        AudioPlaceholder.PlayOneShotWithPitch(_AudioSource, _CatapultAnchorClip);
-    }
-
-    /// <summary>
-    /// Exits catapult mode without launching the player.
-    /// </summary>
-    private void ExitCatapult()
-    {
-        _IsCatapulting = false;
-        _Velocity = Vector3.zero;
-    }
-
-    /// <summary>
-    /// Launches the player towards the anchor point and exits catapult mode.
-    /// The direction is determined by the vector from the player's current position to the anchor.
-    /// </summary>
-    private void LaunchCatapult()
-    {
-        Vector3 toAnchor = _AnchorPoint - transform.position;
-        toAnchor.y = 0f;
-
-        Vector3 launchDir = toAnchor.sqrMagnitude > 0.001f
-            ? toAnchor.normalized
-            : _CatapultForward;
-
-        _Velocity = launchDir * _CatapultHorizontalForce;
-        VerticalVelocity = PhMotor.GetJumpVelocity(_CatapultVerticalHeight);
+        VerticalVelocity = 0f;
         _CoyoteTimer = 0f;
         _JumpBufferTimer = 0f;
-        _CatapultLockTimer = _CatapultLockTime;
-
-        _IsCatapulting = false;
-
-        AudioPlaceholder.PlayOneShotWithPitch(_AudioSource, _CatapultLaunchClip);
+        _IsJumping = false;
+        _ThrustRequested = false;
+        IsThrusting = false;
     }
-
-    /// <summary>
-    /// Draws the catapult anchors and strafe range in the Scene view.
-    /// </summary>
-    private void OnDrawGizmosSelected()
-    {
-        if (!_IsCatapulting) return;
-
-        Gizmos.color = Color.cyan;
-        Gizmos.DrawSphere(_AnchorPoint, 0.15f);
-
-        Gizmos.color = Color.green;
-        Vector3 left = _CatapultOrigin - _CatapultRight * _AnchorMaxStrafe;
-        Vector3 right = _CatapultOrigin + _CatapultRight * _AnchorMaxStrafe;
-        Gizmos.DrawLine(left, right);
-
-        Gizmos.color = Color.magenta;
-        Gizmos.DrawLine(transform.position, _AnchorPoint);
-    }
-
-    #endregion
-
-
-
 }
