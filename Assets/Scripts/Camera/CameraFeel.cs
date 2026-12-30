@@ -2,8 +2,8 @@ using Unity.Cinemachine;
 using UnityEngine;
 
 /// <summary>
-/// Adds feedback to the camera: speed-based field of view, zoom while charging
-/// or catapulting, and an impulse on hard landings.
+/// Adds feedback to the camera: field of view based on speed and jetpack thrust,
+/// and an impulse on hard landings.
 /// Requires a CinemachineImpulseListener on the CinemachineCamera.
 /// </summary>
 [RequireComponent(typeof(CinemachineCamera))]
@@ -22,11 +22,9 @@ public class CameraFeel : MonoBehaviour
     [SerializeField, Tooltip("Field of view added at full speed.")]
     private float _SpeedFovBoost = 10f;
     [SerializeField, Tooltip("Horizontal speed considered as full speed.")]
-    private float _MaxSpeedReference = 12f;
-    [SerializeField, Tooltip("Field of view removed while charging a jump.")]
-    private float _ChargeFovReduction = 6f;
-    [SerializeField, Tooltip("Field of view removed while in catapult mode.")]
-    private float _CatapultFovReduction = 8f;
+    private float _MaxSpeedReference = 5f;
+    [SerializeField, Tooltip("Field of view added while the jetpack is thrusting.")]
+    private float _ThrustFovBoost = 6f;
     [SerializeField, Tooltip("Smoothing time of the field of view.")]
     private float _FovSmoothTime = 0.25f;
 
@@ -75,8 +73,7 @@ public class CameraFeel : MonoBehaviour
         float speedRatio = Mathf.Clamp01(velocity.magnitude / _MaxSpeedReference);
         float targetFov = _BaseFov + _SpeedFovBoost * speedRatio;
 
-        if (_Player.IsCatapulting) targetFov -= _CatapultFovReduction;
-        else if (_Player.IsCharging) targetFov -= _ChargeFovReduction;
+        if (_Player.IsThrusting) targetFov += _ThrustFovBoost;
 
         _CurrentFov = Mathf.SmoothDamp(_CurrentFov, targetFov, ref _FovVelocity, _FovSmoothTime);
 

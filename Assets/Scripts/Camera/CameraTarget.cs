@@ -12,8 +12,8 @@ public class CameraTarget : MonoBehaviour
     private Transform _Player;
     [SerializeField, Tooltip("Player CharacterController, used for grounded state and velocity.")]
     private CharacterController _Controller;
-    [SerializeField, Tooltip("Followed point relative to the player's feet (chest height).")]
-    private Vector3 _Offset = new Vector3(0f, 1.4f, 0f);
+    [SerializeField, Tooltip("Followed point relative to the player's pivot, which is the center of the capsule.")]
+    private Vector3 _Offset = new Vector3(0f, 0.4f, 0f);
 
     [Header("Horizontal")]
     [SerializeField, Tooltip("Horizontal smoothing time. Lower is more rigid.")]
@@ -35,7 +35,7 @@ public class CameraTarget : MonoBehaviour
     [SerializeField, Tooltip("Time needed to reach the anticipation distance.")]
     private float _LookAheadSmoothTime = 0.5f;
     [SerializeField, Tooltip("Horizontal speed considered as full speed.")]
-    private float _MaxSpeedReference = 10f;
+    private float _MaxSpeedReference = 5f;
 
     private float _Y;
     private float _YVelocity;

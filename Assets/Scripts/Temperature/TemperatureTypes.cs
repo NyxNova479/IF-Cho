@@ -20,9 +20,9 @@ using UnityEngine;
     /// </summary>
     public enum TemperatureState
     {
-        Hard,
+        Cold,
         Neutral,
-        Soft
+        Hot
 
     }
 
