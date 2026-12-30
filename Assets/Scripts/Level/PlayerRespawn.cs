@@ -18,6 +18,9 @@ public class PlayerRespawn : MonoBehaviour
     private Vector3 _RespawnPosition;
     private bool _IsDead;
 
+    /// <summary>Where the player comes back after dying.</summary>
+    public Vector3 RespawnPosition => _RespawnPosition;
+
     /// <summary>Raised when the player dies, before it moves back to the checkpoint.</summary>
     public event Action OnDied;
 
