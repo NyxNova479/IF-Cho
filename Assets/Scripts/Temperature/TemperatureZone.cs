@@ -1,0 +1,25 @@
+using UnityEngine;
+
+
+public class TemperatureZone : MonoBehaviour
+{
+
+    [SerializeField] private TemperatureZoneType _ZoneType;
+    [SerializeField] private float _Rate = 15f;
+    [SerializeField] private int _Priority = 1;
+
+    public TemperatureZoneType ZoneType => _ZoneType;
+    public float Rate => _Rate;
+    public int Priority => _Priority;
+
+
+    private void OnTriggerEnter(Collider other)
+    {
+        if(other.TryGetComponent(out ITemperatureAffected target)) target.EnterZone(this);
+    }
+    private void OnTriggerExit(Collider other)
+    {
+        if(other.TryGetComponent(out ITemperatureAffected target)) target.ExitZone(this);
+    }
+
+}
