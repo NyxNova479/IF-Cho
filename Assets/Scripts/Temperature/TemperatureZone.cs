@@ -9,8 +9,8 @@ public class TemperatureZone : MonoBehaviour
     [Header("Temperature Zone")]
     [SerializeField, Tooltip("Temperature applied by this zone.")]
     private TemperatureZoneType _ZoneType;
-    [SerializeField, Tooltip("Temperature change speed applied while an object is inside the zone.")]
-    private float _Rate = 15f;
+    [SerializeField, Tooltip("Heat removed (Cold) or added (Hot) per second. Unused by Ambient zones.")]
+    private float _Rate = 40f;
     [SerializeField, Tooltip("Higher-priority zones take precedence when multiple zones overlap.")]
     private int _Priority = 1;
 
